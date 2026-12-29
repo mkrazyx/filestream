@@ -208,10 +208,10 @@ async def gen_link(_id):
                     )
                 ],
                 [
-                    InlineKeyboardButton(
-                        "📄 ᴍᴇᴅɪᴀɪɴғᴏ ʀᴇᴘᴏʀᴛ",
-                        url=mediainfo_link,
-                    )
+                    InlineKeyboardButton("📮 Quick Summary", callback_data=f"quick_{_id}")
+                ],
+                [
+                    InlineKeyboardButton("📄 MediaInfo Report", url=mediainfo_link)
                 ],
                 [
                     InlineKeyboardButton(
@@ -263,10 +263,10 @@ async def gen_linkx(m: Message, _id, name: list):
                     ),
                 ],
                 [
-                    InlineKeyboardButton(
-                        "📄 ᴍᴇᴅɪᴀɪɴғᴏ ʀᴇᴘᴏʀᴛ",
-                        url=mediainfo_link,
-                    )
+                    InlineKeyboardButton("📮 Quick Summary", callback_data=f"quick_{_id}")
+                ],
+                [
+                    InlineKeyboardButton("📄 MediaInfo Report", url=mediainfo_link)
                 ],
             ]
         )
@@ -287,10 +287,10 @@ async def gen_linkx(m: Message, _id, name: list):
                     )
                 ],
                 [
-                    InlineKeyboardButton(
-                        "📄 ᴍᴇᴅɪᴀɪɴғᴏ ʀᴇᴘᴏʀᴛ",
-                        url=mediainfo_link,
-                    )
+                    InlineKeyboardButton("📮 Quick Summary", callback_data=f"quick_{_id}")
+                ],
+                [
+                    InlineKeyboardButton("📄 MediaInfo Report", url=mediainfo_link)
                 ],
             ]
         )

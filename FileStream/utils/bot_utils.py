@@ -173,15 +173,15 @@ async def gen_link(_id):
                         url=page_link,
                     ),
                     InlineKeyboardButton(
-                        "ᴅᴏᴡɴʟᴏᴀᴅ",
+                        "Download",
                         url=stream_link,
                     ),
                 ],
                 [
-                    InlineKeyboardButton(
-                        "📄 ᴍᴇᴅɪᴀɪɴғᴏ ʀᴇᴘᴏʀᴛ",
-                        url=mediainfo_link,
-                    )
+                    InlineKeyboardButton("📮 Quick Summary", callback_data=f"quick_{_id}")
+                ],
+                [
+                    InlineKeyboardButton("📄 MediaInfo Report", url=mediainfo_link)
                 ],
                 [
                     InlineKeyboardButton(
@@ -203,7 +203,7 @@ async def gen_link(_id):
             [
                 [
                     InlineKeyboardButton(
-                        "ᴅᴏᴡɴʟᴏᴀᴅ",
+                        "Download",
                         url=stream_link,
                     )
                 ],
@@ -258,7 +258,7 @@ async def gen_linkx(m: Message, _id, name: list):
                         url=page_link,
                     ),
                     InlineKeyboardButton(
-                        "ᴅᴏᴡɴʟᴏᴀᴅ",
+                        "Download",
                         url=stream_link,
                     ),
                 ],
@@ -282,7 +282,7 @@ async def gen_linkx(m: Message, _id, name: list):
             [
                 [
                     InlineKeyboardButton(
-                        "ᴅᴏᴡɴʟᴏᴀᴅ",
+                        "Download",
                         url=stream_link,
                     )
                 ],

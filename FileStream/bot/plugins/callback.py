@@ -70,27 +70,27 @@ async def cb_data(bot, update: CallbackQuery):
 
             def value(pattern, text, default="N/A"):
                 match = re.search(pattern, text, re.IGNORECASE)
-                return re.sub(r"\\s+", " ", match.group(1)).strip() if match else default
+                return re.sub(r"\s+", " ", match.group(1)).strip() if match else default
 
-            blocks = re.split(r"\\n(?=(?:General|Video|Audio|Text|Subtitle)(?: #\\d+)?\\n)", raw)
-            video = next((b for b in blocks if re.match(r"Video(?: #\\d+)?\\n", b)), "")
-            audio_blocks = [b for b in blocks if re.match(r"Audio(?: #\\d+)?\\n", b)]
-            sub_blocks = [b for b in blocks if re.match(r"(?:Text|Subtitle)(?: #\\d+)?\\n", b)]
+            blocks = re.split(r"\n(?=(?:General|Video|Audio|Text|Subtitle)(?: #\d+)?\n)", raw)
+            video = next((b for b in blocks if re.match(r"Video(?: #\d+)?\n", b)), "")
+            audio_blocks = [b for b in blocks if re.match(r"Audio(?: #\d+)?\n", b)]
+            sub_blocks = [b for b in blocks if re.match(r"(?:Text|Subtitle)(?: #\d+)?\n", b)]
 
-            width = value(r"Width\\s*:\\s*([\\d ]+)\\s*pixels", video, "")
-            height = value(r"Height\\s*:\\s*([\\d ]+)\\s*pixels", video, "")
+            width = value(r"Width\s*:\s*([\d ]+)\s*pixels", video, "")
+            height = value(r"Height\s*:\s*([\d ]+)\s*pixels", video, "")
             resolution = f"{width.replace(' ', '')}x{height.replace(' ', '')}" if width and height else "N/A"
-            codec = value(r"Format\\s*:\\s*(.+)", video, "N/A")
-            depth_raw = value(r"Bit depth\\s*:\\s*(.+)", video, "")
-            depth_match = re.search(r"(\\d+)", depth_raw)
+            codec = value(r"Format\s*:\s*(.+)", video, "N/A")
+            depth_raw = value(r"Bit depth\s*:\s*(.+)", video, "")
+            depth_match = re.search(r"(\d+)", depth_raw)
             bit_depth = f"{depth_match.group(1)}-bit" if depth_match else "N/A"
-            duration = value(r"Duration\\s*:\\s*(.+)", raw, "N/A")
+            duration = value(r"Duration\s*:\s*(.+)", raw, "N/A")
             size = humanbytes(int(file_info.get("file_size") or 0))
 
             def languages(track_blocks):
                 found = []
                 for block in track_blocks:
-                    lang = value(r"Language\\s*:\\s*(.+)", block, "")
+                    lang = value(r"Language\s*:\s*(.+)", block, "")
                     if lang and lang.lower() not in ("default", "forced", "no"):
                         found.append(lang)
                 return ", ".join(dict.fromkeys(found)) if found else "None"
@@ -101,13 +101,13 @@ async def cb_data(bot, update: CallbackQuery):
                 subtitles = "Present (language unknown)"
 
             summary = (
-                "⚡ Quick Media Summary\\n"
-                f"🎬 Resolution: {resolution}\\n"
-                f"🎞️ Video Codec: {codec}\\n"
-                f"🎨 Bit Depth: {bit_depth}\\n"
-                f"⏱️ Duration: {duration}\\n"
-                f"📦 File Size: {size}\\n"
-                f"🔊 Audio Tracks: {audio}\\n"
+                "⚡ Quick Media Summary\n"
+                f"🎬 Resolution: {resolution}\n"
+                f"🎞️ Video Codec: {codec}\n"
+                f"🎨 Bit Depth: {bit_depth}\n"
+                f"⏱️ Duration: {duration}\n"
+                f"📦 File Size: {size}\n"
+                f"🔊 Audio Tracks: {audio}\n"
                 f"💬 Subtitles: {subtitles}"
             )
             if len(summary) > 200:

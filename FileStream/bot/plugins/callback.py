@@ -1,4 +1,6 @@
 import datetime
+import asyncio
+import re
 import math
 from FileStream import __version__
 from FileStream.bot import FileStream
@@ -37,6 +39,82 @@ async def cb_data(bot, update: CallbackQuery):
         )
 
     #---------------------[ MY FILES CMD ]---------------------#
+
+
+    elif usr_cmd[0] == "quick":
+        _id = usr_cmd[1]
+        try:
+            file_info = await db.get_file(_id)
+            if not file_info:
+                await update.answer("File not found.", show_alert=True)
+                return
+
+            local_url = f"http://127.0.0.1:{Server.PORT}/dl/{_id}"
+            proc = await asyncio.create_subprocess_exec(
+                "mediainfo", local_url,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                await update.answer("Media analysis timed out. Try the full report.", show_alert=True)
+                return
+
+            raw = stdout.decode("utf-8", errors="ignore") if proc.returncode == 0 else ""
+            if not raw:
+                await update.answer("Unable to read media information. Try the full report.", show_alert=True)
+                return
+
+            def value(pattern, text, default="N/A"):
+                match = re.search(pattern, text, re.IGNORECASE)
+                return re.sub(r"\\s+", " ", match.group(1)).strip() if match else default
+
+            blocks = re.split(r"\\n(?=(?:General|Video|Audio|Text|Subtitle)(?: #\\d+)?\\n)", raw)
+            video = next((b for b in blocks if re.match(r"Video(?: #\\d+)?\\n", b)), "")
+            audio_blocks = [b for b in blocks if re.match(r"Audio(?: #\\d+)?\\n", b)]
+            sub_blocks = [b for b in blocks if re.match(r"(?:Text|Subtitle)(?: #\\d+)?\\n", b)]
+
+            width = value(r"Width\\s*:\\s*([\\d ]+)\\s*pixels", video, "")
+            height = value(r"Height\\s*:\\s*([\\d ]+)\\s*pixels", video, "")
+            resolution = f"{width.replace(' ', '')}x{height.replace(' ', '')}" if width and height else "N/A"
+            codec = value(r"Format\\s*:\\s*(.+)", video, "N/A")
+            depth_raw = value(r"Bit depth\\s*:\\s*(.+)", video, "")
+            depth_match = re.search(r"(\\d+)", depth_raw)
+            bit_depth = f"{depth_match.group(1)}-bit" if depth_match else "N/A"
+            duration = value(r"Duration\\s*:\\s*(.+)", raw, "N/A")
+            size = humanbytes(int(file_info.get("file_size") or 0))
+
+            def languages(track_blocks):
+                found = []
+                for block in track_blocks:
+                    lang = value(r"Language\\s*:\\s*(.+)", block, "")
+                    if lang and lang.lower() not in ("default", "forced", "no"):
+                        found.append(lang)
+                return ", ".join(dict.fromkeys(found)) if found else "None"
+
+            audio = languages(audio_blocks)
+            subtitles = languages(sub_blocks)
+            if sub_blocks and subtitles == "None":
+                subtitles = "Present (language unknown)"
+
+            summary = (
+                "⚡ Quick Media Summary\\n"
+                f"🎬 Resolution: {resolution}\\n"
+                f"🎞️ Video Codec: {codec}\\n"
+                f"🎨 Bit Depth: {bit_depth}\\n"
+                f"⏱️ Duration: {duration}\\n"
+                f"📦 File Size: {size}\\n"
+                f"🔊 Audio Tracks: {audio}\\n"
+                f"💬 Subtitles: {subtitles}"
+            )
+            if len(summary) > 200:
+                summary = summary[:197].rstrip() + "..."
+            await update.answer(summary, show_alert=True)
+        except Exception:
+            await update.answer("Unable to generate quick summary. Try the full MediaInfo report.", show_alert=True)
 
     elif usr_cmd[0] == "N/A":
         await update.answer("N/A", True)

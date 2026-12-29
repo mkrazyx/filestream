@@ -5,6 +5,7 @@ import mimetypes
 import traceback
 import asyncio
 import re
+from html import escape as html_escape
 from aiohttp import web
 from aiohttp.http_exceptions import BadStatusLine
 from FileStream.bot import multi_clients, work_loads, FileStream
@@ -235,6 +236,22 @@ async def mediainfo_route_handler(request: web.Request):
                 .sec-video {{ color: #3fb950; }}
                 .sec-audio {{ color: #f0883e; }}
                 .sec-sub {{ color: #bc8cff; }}
+                body {{ font-family: system-ui, -apple-system, Segoe UI, sans-serif; }}
+                .report-tabs {{ display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 12px; }}
+                .report-tab {{ border:1px solid #30363d; border-radius:8px; padding:9px 14px; background:#161b22; color:#c9d1d9; font-weight:700; cursor:pointer; }}
+                .report-tab.active {{ outline:2px solid currentColor; }}
+                .report-tab.general {{ color:#58a6ff; }}
+                .report-tab.video {{ color:#3fb950; }}
+                .report-tab.audio {{ color:#f0883e; }}
+                .report-tab.subtitles {{ color:#bc8cff; }}
+                .report-panel {{ display:none; }}
+                .report-panel.active {{ display:block; }}
+                .section-title {{ font-size:21px; font-weight:800; margin:18px 0 12px; text-decoration:underline; text-underline-offset:6px; }}
+                .section-title.general {{ color:#58a6ff; }}
+                .section-title.video {{ color:#3fb950; }}
+                .section-title.audio {{ color:#f0883e; }}
+                .section-title.subtitles {{ color:#bc8cff; }}
+                .report-panel pre {{ font-family:ui-monospace, SFMono-Regular, Consolas, monospace; }}
             </style>
         </head>
         <body>
@@ -256,34 +273,64 @@ async def mediainfo_route_handler(request: web.Request):
             </div>
 
             <h2>📄 Full Technical Metadata</h2>
-            <pre><code id="raw-report">{cleaned_info}</code></pre>
+            <div class="report-tabs" id="report-tabs"></div>
+            <div id="report-content"></div>
+            <pre id="raw-report" hidden>{html_escape(cleaned_info)}</pre>
 
             <script>
                 document.addEventListener("DOMContentLoaded", function() {{
-                    const codeEl = document.getElementById("raw-report");
-                    let lines = codeEl.innerHTML.split("\\n");
-                    let currentClass = "sec-general";
-
-                    let coloredLines = lines.map(line => {{
-                        let trimmed = line.trim();
-                        if (trimmed === "General") {{
-                            currentClass = "sec-general";
-                            return `<span class="sec-header">📊 General</span>`;
-                        }} else if (trimmed === "Video") {{
-                            currentClass = "sec-video";
-                            return `<span class="sec-header">🎬 Video</span>`;
-                        }} else if (trimmed.startsWith("Audio")) {{
-                            currentClass = "sec-audio";
-                            return `<span class="sec-header">🔊 ${{line}}</span>`;
-                        }} else if (trimmed.startsWith("Subtitle")) {{
-                            currentClass = "sec-sub";
-                            return `<span class="sec-header">💬 ${{line}}</span>`;
+                    const raw = document.getElementById("raw-report").textContent;
+                    const groups = {{
+                        general: {{label:"General", icon:"📊", lines:[]}},
+                        video: {{label:"Video", icon:"🎬", lines:[]}},
+                        audio: {{label:"Audio", icon:"🔊", lines:[]}},
+                        subtitles: {{label:"Subtitles", icon:"💬", lines:[]}}
+                    }};
+                    let current = "general";
+                    raw.split("\\n").forEach(line => {{
+                        const heading = line.trim();
+                        if (/^General$/i.test(heading)) {{ current = "general"; return; }}
+                        if (/^Video$/i.test(heading)) {{ current = "video"; return; }}
+                        if (/^Audio(?: #\\d+)?$/i.test(heading)) {{
+                            current = "audio";
+                            groups.audio.lines.push("\\n" + heading);
+                            return;
                         }}
-
-                        return `<span class="${{currentClass}}">${{line}}</span>`;
+                        if (/^(?:Text|Subtitle)(?: #\\d+)?$/i.test(heading)) {{
+                            current = "subtitles";
+                            groups.subtitles.lines.push("\\n" + heading.replace(/^Text/i, "Subtitle"));
+                            return;
+                        }}
+                        groups[current].lines.push(line);
                     }});
 
-                    codeEl.innerHTML = coloredLines.join("\\n");
+                    const tabs = document.getElementById("report-tabs");
+                    const content = document.getElementById("report-content");
+                    let first = true;
+                    Object.entries(groups).forEach(([key, group]) => {{
+                        if (!group.lines.some(line => line.trim()) && key !== "general") return;
+                        const button = document.createElement("button");
+                        button.className = "report-tab " + key + (first ? " active" : "");
+                        button.textContent = group.icon + " " + group.label;
+                        button.type = "button";
+                        const panel = document.createElement("section");
+                        panel.className = "report-panel " + (first ? "active" : "");
+                        const heading = document.createElement("h3");
+                        heading.className = "section-title " + key;
+                        heading.textContent = group.icon + " " + group.label;
+                        const pre = document.createElement("pre");
+                        pre.textContent = group.lines.join("\\n").trim() || "No information available.";
+                        panel.append(heading, pre);
+                        button.addEventListener("click", () => {{
+                            tabs.querySelectorAll(".report-tab").forEach(el => el.classList.remove("active"));
+                            content.querySelectorAll(".report-panel").forEach(el => el.classList.remove("active"));
+                            button.classList.add("active");
+                            panel.classList.add("active");
+                        }});
+                        tabs.appendChild(button);
+                        content.appendChild(panel);
+                        first = false;
+                    }});
                 }});
             </script>
         </body>

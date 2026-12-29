@@ -25,7 +25,7 @@ class LANG(object):
 ⌬──━━━━━━━━━━──⌬
 🔆 [ {} ] {}
 
-♻️ Dᴏᴡɴʟᴏᴀᴅ Link ➜ {}
+♻️ Download Link ➜ {}
 
 🌟 Sᴛʀᴇᴀᴍ Link ➜ {}</b>"""
 
@@ -34,7 +34,7 @@ class LANG(object):
 ⌬──━━━━━━━━━━──⌬
 🔆 [ {} ] {}
 
-♻️ Dᴏᴡɴʟᴏᴀᴅ Link ➜ {}
+♻️ Download Link ➜ {}
 📒 MediaInfo:- Available via Bot / Instant View</b>"""
 
     BAN_TEXT = "__Sᴏʀʀʏ Sɪʀ, Yᴏᴜ ᴀʀᴇ Bᴀɴɴᴇᴅ ᴛᴏ ᴜsᴇ ᴍᴇ.__\n\n**[Cᴏɴᴛᴀᴄᴛ Dᴇᴠᴇʟᴏᴘᴇʀ](tg://user?id={}) Tʜᴇʏ Wɪʟʟ Hᴇʟᴘ Yᴏᴜ**"

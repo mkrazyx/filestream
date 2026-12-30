@@ -267,6 +267,14 @@ async def run_mediainfo(db_id: str) -> str:
     return text.replace("\nText", "\nSubtitle")
 
 
+_UNIT_RE = re.compile(r"\b([KMGT])iB\b")
+
+
+def friendly_units(text: str) -> str:
+    """MediaInfo says MiB/GiB (exactly 1024-based). Windows and Telegram show the same numbers as MB/GB."""
+    return _UNIT_RE.sub(r"\1B", text or "")
+
+
 def _sections(raw_info: str):
     """-> list of (kind, {field: value}) for General / Video / Audio / Text blocks."""
     out = []
@@ -312,7 +320,7 @@ def parse_summary(raw_info: str) -> dict:
         "codec": vid.get("Format", ""),
         "bit_depth": f"{depth}-bit" if depth else "",
         "duration": gen.get("Duration", ""),
-        "size": gen.get("File size", ""),
+        "size": friendly_units(gen.get("File size", "")),
         "audio": ", ".join(langs("Audio")),
         "subs": ", ".join(subs) if subs else ("Available" if n_subs else "None"),
     }
@@ -338,6 +346,7 @@ async def get_summary(db_id: str) -> dict:
         doc = await asyncio.wait_for(db.file.database["media"].find_one({"_id": db_id}), 3)
         if doc:
             doc.pop("_id", None)
+            doc["size"] = friendly_units(doc.get("size", ""))
             _cap(summary_cache, db_id, doc)
             return doc
     except Exception:
@@ -431,7 +440,7 @@ def report_sections(raw_info: str) -> list:
         rows = []
         for ln in lines[1:]:
             r = ROW_RE.match(ln.strip())
-            rows.append((r.group(1).strip(), r.group(2).strip()) if r else ("", ln.strip()))
+            rows.append((r.group(1).strip(), friendly_units(r.group(2).strip())) if r else ("", ln.strip()))
         out.append({"icon": icon, "color": color, "title": title, "rows": rows})
     return out
 

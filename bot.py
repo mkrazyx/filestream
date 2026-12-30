@@ -274,18 +274,45 @@ def _arg_id(message):
         return None
 
 
+_summary_loading: set = set()  # file ids whose summary is being prepared right now
+
+
+async def _set_button(query, text: str):
+    """Change the label of the tapped button (📮 <-> ⏳) so the tap visibly does something."""
+    try:
+        rows = [[InlineKeyboardButton(b.text if b.callback_data != query.data else text, url=b.url, callback_data=b.callback_data)
+                 for b in row] for row in query.message.reply_markup.inline_keyboard]
+        await query.edit_message_reply_markup(InlineKeyboardMarkup(rows))
+    except Exception:
+        pass  # message gone / unchanged: not important
+
+
 @FileStream.on_callback_query(filters.regex(r"^qs:"))
 async def quick_summary(bot, query):
-    """📮 button: show the Quick Media Summary as a pop-up alert."""
+    """📮 button: Quick Media Summary as a pop-up. A pop-up can't be changed after it is shown, so when the
+    summary isn't ready we answer at once with 'loading', show ⏳ on the button, and put 📮 back when it is ready."""
     from server import get_summary, summary_alert  # imported late: server.py imports this module
     uid = query.from_user.id
     if uid in db.banned and uid != Telegram.OWNER_ID:
         return await query.answer("You are banned from using this bot.", show_alert=True)
+    db_id = query.data[3:]
     try:
-        # get_summary keeps working in the background if we give up waiting, so a second tap is instant
-        summary = await asyncio.wait_for(get_summary(query.data[3:]), 12)
+        # already known (memory / MongoDB)? then it comes back almost instantly
+        summary = await asyncio.wait_for(get_summary(db_id), 1.5)
     except asyncio.TimeoutError:
-        return await query.answer("⏳ Still reading this file. Tap 📮 again in a few seconds.", show_alert=True)
+        await query.answer("⏳ Loading the media summary...\nTap 📮 again in a few seconds.", show_alert=True)
+        if db_id in _summary_loading:
+            return
+        _summary_loading.add(db_id)
+        await _set_button(query, "⏳")
+        try:
+            await get_summary(db_id)  # keeps running to completion; result is cached for the next tap
+        except Exception:
+            pass
+        finally:
+            _summary_loading.discard(db_id)
+            await _set_button(query, "📮")
+        return
     except Exception:
         return await query.answer("Couldn't read this file right now. Try again in a moment.", show_alert=True)
     await query.answer(summary_alert(summary), show_alert=True)

@@ -274,9 +274,6 @@ def _arg_id(message):
         return None
 
 
-_summary_loading: set = set()  # file ids whose summary is being prepared right now
-
-
 async def _set_button(query, text: str):
     """Change the label of the tapped button (📮 <-> ⏳) so the tap visibly does something."""
     try:
@@ -289,32 +286,34 @@ async def _set_button(query, text: str):
 
 @FileStream.on_callback_query(filters.regex(r"^qs:"))
 async def quick_summary(bot, query):
-    """📮 button: Quick Media Summary as a pop-up. A pop-up can't be changed after it is shown, so when the
-    summary isn't ready we answer at once with 'loading', show ⏳ on the button, and put 📮 back when it is ready."""
+    """📮 button: Quick Media Summary as a pop-up. A tap can be answered only once, so while the file is being read
+    the button shows ⏳ (nothing is answered yet); the pop-up with the summary appears as soon as it is ready."""
     from server import get_summary, summary_alert  # imported late: server.py imports this module
     uid = query.from_user.id
     if uid in db.banned and uid != Telegram.OWNER_ID:
         return await query.answer("You are banned from using this bot.", show_alert=True)
     db_id = query.data[3:]
+    job = asyncio.ensure_future(get_summary(db_id))
+    waiting = False
     try:
-        # already known (memory / MongoDB)? then it comes back almost instantly
-        summary = await asyncio.wait_for(get_summary(db_id), 1.5)
-    except asyncio.TimeoutError:
-        await query.answer("⏳ Loading the media summary...\nTap 📮 again in a few seconds.", show_alert=True)
-        if db_id in _summary_loading:
-            return
-        _summary_loading.add(db_id)
-        await _set_button(query, "⏳")
         try:
-            await get_summary(db_id)  # keeps running to completion; result is cached for the next tap
+            summary = await asyncio.wait_for(asyncio.shield(job), 1.5)  # known already: no ⏳ flicker
+        except asyncio.TimeoutError:
+            waiting = True
+            await _set_button(query, "⏳")
+            summary = await asyncio.wait_for(asyncio.shield(job), 10)   # the reading keeps going if we stop waiting
+    except asyncio.TimeoutError:
+        await query.answer("⏳ Still reading this file. Tap 📮 again in a few seconds.", show_alert=True)
+        try:
+            await job  # finish in the background so the next tap is instant
         except Exception:
             pass
-        finally:
-            _summary_loading.discard(db_id)
-            await _set_button(query, "📮")
         return
     except Exception:
         return await query.answer("Couldn't read this file right now. Try again in a moment.", show_alert=True)
+    finally:
+        if waiting:
+            await _set_button(query, "📮")
     await query.answer(summary_alert(summary), show_alert=True)
 
 

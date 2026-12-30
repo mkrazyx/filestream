@@ -100,10 +100,10 @@ def make_links(db_id, name: str, size, mime: str):
     link, title, size = Telegram.UPDATES_CHANNEL, html.escape(clean_filename(name)), size_label(size)
     if "video" in mime:
         text = STREAM_TEXT.format(size=size, link=link, title=title, dl=dl, page=page)
-        rows = [[InlineKeyboardButton("Stream", url=page), InlineKeyboardButton("Download", url=dl)]]
+        rows = [[InlineKeyboardButton("▶️ Stream", url=page), InlineKeyboardButton("📥 Download", url=dl)]]
     else:
         text = STREAM_TEXT_X.format(size=size, link=link, title=title, dl=dl)
-        rows = [[InlineKeyboardButton("Download", url=dl)]]
+        rows = [[InlineKeyboardButton("📥 Download", url=dl)]]
     # 📮 = quick media summary as a pop-up alert (answered by quick_summary below), then the full report page
     rows.append([InlineKeyboardButton("📮", callback_data=f"qs:{db_id}"), InlineKeyboardButton("📄 MediaInfo Report", url=info)])
     return InlineKeyboardMarkup(rows), text

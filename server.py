@@ -368,31 +368,41 @@ def _u16(text: str) -> int:
 
 
 def summary_alert(s: dict, limit: int = 200) -> str:
-    """The Quick Media Summary as text for a Telegram pop-up (Telegram allows at most 200 characters)."""
-    def short(csv: str, keep: int) -> str:
+    """The Quick Media Summary as text for a Telegram pop-up. Telegram allows at most 200 characters, so when
+    a file has many tracks the text is squeezed in steps instead of dropping information:
+    full names -> 3-letter names (Tam, Tel, Hin ...) -> first few tracks + a count."""
+    def names(csv: str, empty: str, mode: int, keep: int) -> str:
         items = [x for x in csv.split(", ") if x]
-        return csv if len(items) <= keep else ", ".join(items[:keep]) + f" +{len(items) - keep}"
+        if not items:
+            return empty
+        if mode:
+            items = [x[:3] for x in items]
+        more = f" +{len(items) - keep}" if len(items) > keep else ""
+        return ", ".join(items[:keep]) + more
 
-    def build(a: int, t: int) -> str:
+    codec = " ".join(x for x in (s.get("codec"), s.get("bit_depth")) if x) or "N/A"
+
+    def build(mode: int, a: int, t: int) -> str:
         return "\n".join([
-            "⚡ Quick Media Summary",
             f"🎬 Resolution: {s.get('resolution') or 'N/A'}",
-            f"🎞️ Video Codec: {s.get('codec') or 'N/A'}",
-            f"🎨 Bit Depth: {s.get('bit_depth') or 'N/A'}",
+            f"🎞️ Codec: {codec}",
             f"⏱️ Duration: {s.get('duration') or 'N/A'}",
-            f"📦 File Size: {s.get('size') or 'N/A'}",
-            f"🔊 Audio Tracks: {short(s.get('audio') or 'N/A', a)}",
-            f"💬 Subtitles: {short(s.get('subs') or 'None', t)}",
+            f"📦 Size: {s.get('size') or 'N/A'}",
+            f"🔊 Audio: {names(s.get('audio') or '', 'N/A', mode, a)}",
+            f"💬 Subtitles: {names(s.get('subs') or '', 'None', mode, t)}",
         ])
 
+    for mode in (0, 1):
+        text = build(mode, 99, 99)
+        if _u16(text) <= limit:
+            return text
     a = t = 99
-    text = build(a, t)
-    while _u16(text) > limit and (a > 1 or t > 1):  # too long: shorten the longer of the two lists first
+    while _u16(text) > limit and (a > 1 or t > 1):  # still too long: show fewer tracks of the longer list
         if a >= t and a > 1:
             a -= 1
         else:
             t -= 1
-        text = build(a, t)
+        text = build(1, a, t)
     while _u16(text) > limit:  # last resort: cut the end
         text = text[:-2] + "…"
     return text

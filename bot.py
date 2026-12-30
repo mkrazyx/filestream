@@ -274,46 +274,20 @@ def _arg_id(message):
         return None
 
 
-async def _set_button(query, text: str):
-    """Change the label of the tapped button (📮 <-> ⏳) so the tap visibly does something."""
-    try:
-        rows = [[InlineKeyboardButton(b.text if b.callback_data != query.data else text, url=b.url, callback_data=b.callback_data)
-                 for b in row] for row in query.message.reply_markup.inline_keyboard]
-        await query.edit_message_reply_markup(InlineKeyboardMarkup(rows))
-    except Exception:
-        pass  # message gone / unchanged: not important
-
-
 @FileStream.on_callback_query(filters.regex(r"^qs:"))
 async def quick_summary(bot, query):
-    """📮 button: Quick Media Summary as a pop-up. A tap can be answered only once, so while the file is being read
-    the button shows ⏳ (nothing is answered yet); the pop-up with the summary appears as soon as it is ready."""
+    """📮 button: show the Quick Media Summary as a pop-up alert."""
     from server import get_summary, summary_alert  # imported late: server.py imports this module
     uid = query.from_user.id
     if uid in db.banned and uid != Telegram.OWNER_ID:
         return await query.answer("You are banned from using this bot.", show_alert=True)
-    db_id = query.data[3:]
-    job = asyncio.ensure_future(get_summary(db_id))
-    waiting = False
     try:
-        try:
-            summary = await asyncio.wait_for(asyncio.shield(job), 1.5)  # known already: no ⏳ flicker
-        except asyncio.TimeoutError:
-            waiting = True
-            await _set_button(query, "⏳")
-            summary = await asyncio.wait_for(asyncio.shield(job), 10)   # the reading keeps going if we stop waiting
+        # get_summary keeps working in the background if we give up waiting, so a second tap is instant
+        summary = await asyncio.wait_for(get_summary(query.data[3:]), 12)
     except asyncio.TimeoutError:
-        await query.answer("⏳ Still reading this file. Tap 📮 again in a few seconds.", show_alert=True)
-        try:
-            await job  # finish in the background so the next tap is instant
-        except Exception:
-            pass
-        return
+        return await query.answer("⏳ Still reading this file. Tap 📮 again in a few seconds.", show_alert=True)
     except Exception:
         return await query.answer("Couldn't read this file right now. Try again in a moment.", show_alert=True)
-    finally:
-        if waiting:
-            await _set_button(query, "📮")
     await query.answer(summary_alert(summary), show_alert=True)
 
 

@@ -363,6 +363,69 @@ async def summary_route(request: web.Request):
         return web.json_response({"error": True}, status=503)
 
 
+def _u16(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def summary_alert(s: dict, limit: int = 200) -> str:
+    """The Quick Media Summary as text for a Telegram pop-up (Telegram allows at most 200 characters)."""
+    def short(csv: str, keep: int) -> str:
+        items = [x for x in csv.split(", ") if x]
+        return csv if len(items) <= keep else ", ".join(items[:keep]) + f" +{len(items) - keep}"
+
+    def build(a: int, t: int) -> str:
+        return "\n".join([
+            "⚡ Quick Media Summary",
+            f"🎬 Resolution: {s.get('resolution') or 'N/A'}",
+            f"🎞️ Video Codec: {s.get('codec') or 'N/A'}",
+            f"🎨 Bit Depth: {s.get('bit_depth') or 'N/A'}",
+            f"⏱️ Duration: {s.get('duration') or 'N/A'}",
+            f"📦 File Size: {s.get('size') or 'N/A'}",
+            f"🔊 Audio Tracks: {short(s.get('audio') or 'N/A', a)}",
+            f"💬 Subtitles: {short(s.get('subs') or 'None', t)}",
+        ])
+
+    a = t = 99
+    text = build(a, t)
+    while _u16(text) > limit and (a > 1 or t > 1):  # too long: shorten the longer of the two lists first
+        if a >= t and a > 1:
+            a -= 1
+        else:
+            t -= 1
+        text = build(a, t)
+    while _u16(text) > limit:  # last resort: cut the end
+        text = text[:-2] + "…"
+    return text
+
+
+# one look per kind of block in the full report: emoji, accent colour
+KIND_STYLE = {
+    "General": ("📋", "#4aa3ff"), "Video": ("🎬", "#ff7a59"), "Audio": ("🔊", "#3ddc84"),
+    "Subtitle": ("💬", "#c58bff"), "Menu": ("📑", "#ffc857"), "Image": ("🖼️", "#ff8fcf"), "Other": ("📦", "#9aa1a9"),
+}
+ROW_RE = re.compile(r"^(.*?)\s+:\s?(.*)$")
+
+
+def report_sections(raw_info: str) -> list:
+    """Full MediaInfo text -> [{icon, color, title, rows: [(field, value)]}] in file order."""
+    out = []
+    for block in re.split(r"\n\s*\n", raw_info.strip()):
+        lines = [l for l in block.strip().splitlines() if l.strip()]
+        if not lines:
+            continue
+        head = lines[0].strip()
+        m = re.match(r"(General|Video|Audio|Subtitle|Text|Menu|Image|Other)\b\s*#?\s*(\d+)?", head)
+        kind = ("Subtitle" if m.group(1) == "Text" else m.group(1)) if m else "Other"
+        icon, color = KIND_STYLE[kind]
+        title = kind + (f" {m.group(2)}" if m and m.group(2) else "") if m else head
+        rows = []
+        for ln in lines[1:]:
+            r = ROW_RE.match(ln.strip())
+            rows.append((r.group(1).strip(), r.group(2).strip()) if r else ("", ln.strip()))
+        out.append({"icon": icon, "color": color, "title": title, "rows": rows})
+    return out
+
+
 MI_PAGE = jinja2.Template("""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>MediaInfo</title>
 <style>
@@ -371,7 +434,12 @@ body{margin:0;background:#0c0d0f;color:#d7dbe0;font:14px/1.5 system-ui,-apple-sy
 h1{font-size:16px;font-weight:600;margin:0 0 14px;word-break:break-word}
 .card{background:#16181b;border:1px solid #2a2e33;border-radius:12px;padding:14px 16px;margin-bottom:16px}
 .card h2{font-size:15px;margin:0 0 8px}.card div{padding:2px 0}
-pre{background:#16181b;border:1px solid #2a2e33;border-radius:12px;padding:14px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.45}
+.sec{background:#16181b;border:1px solid #2a2e33;border-left:5px solid var(--c);border-radius:12px;padding:6px 16px 12px;margin-bottom:16px}
+.sec h3{font-size:21px;font-weight:700;margin:12px 0 10px;color:var(--c);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+.row{display:grid;grid-template-columns:minmax(120px,215px) 1fr;gap:4px 14px;padding:3px 0;border-top:1px solid #20242a;font-size:13.5px}
+.row:first-of-type{border-top:0}
+.k{color:var(--c);opacity:.85;overflow-wrap:anywhere}.v{color:#eef0f2;overflow-wrap:anywhere}
+@media (max-width:560px){.row{grid-template-columns:1fr;gap:0;padding:5px 0}.sec h3{font-size:19px}}
 </style></head><body><div class="w">
 <h1>🔆 {{ title }}</h1>
 <div class="card"><h2>⚡ Quick Media Summary</h2>
@@ -379,7 +447,12 @@ pre{background:#16181b;border:1px solid #2a2e33;border-radius:12px;padding:14px;
 <div>🎨 Bit Depth: {{ s.bit_depth or "N/A" }}</div><div>⏱️ Duration: {{ s.duration or "N/A" }}</div>
 <div>📦 File Size: {{ s.size or "N/A" }}</div><div>🔊 Audio Tracks: {{ s.audio or "N/A" }}</div>
 <div>💬 Subtitles: {{ s.subs or "None" }}</div></div>
-<pre>{{ raw }}</pre></div></body></html>""", autoescape=True)
+{% for sec in sections %}
+<div class="sec" style="--c:{{ sec.color }}"><h3>{{ sec.icon }} {{ sec.title }}</h3>
+{% for k, v in sec.rows %}<div class="row"><span class="k">{{ k }}</span><span class="v">{{ v }}</span></div>
+{% endfor %}</div>
+{% endfor %}
+</div></body></html>""", autoescape=True)
 
 
 @routes.get("/mediainfo/{path}", allow_head=True)
@@ -398,7 +471,7 @@ async def mediainfo_route(request: web.Request):
     except Exception as e:
         return web.Response(text=f"Could not read this file's MediaInfo right now ({e}). Try again in a moment.", status=503)
     title = display_name(doc["file_name"], doc["file_size"])
-    return web.Response(text=MI_PAGE.render(title=title, s=s, raw=raw_text), content_type="text/html")
+    return web.Response(text=MI_PAGE.render(title=title, s=s, sections=report_sections(raw_text)), content_type="text/html")
 
 
 @routes.get("/dl/{path}", allow_head=True)

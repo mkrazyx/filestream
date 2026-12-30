@@ -75,15 +75,15 @@ START_TEXT = """<b>🔆 [ DOWNLOAD / STREAM ] 🔆
 
 STREAM_TEXT = """<b>🔆 [ {size} ] </b><a href="{link}"><b>{title}</b></a><b>
 
-♻️ Dᴏᴡɴʟᴏᴀᴅ Link ➜ {dl}
+♻️ Download Link ➜ {dl}
 
-🌟 Sᴛʀᴇᴀᴍ Link ➜ {page}</b>"""
+🌟 Stream Link ➜ {page}</b>"""
 
 STREAM_TEXT_X = """<b>🔆 [ {size} ] </b><a href="{link}"><b>{title}</b></a><b>
 
-♻️ Dᴏᴡɴʟᴏᴀᴅ Link ➜ {dl}</b>"""
+♻️ Download Link ➜ {dl}</b>"""
 
-BAN_TEXT = "__Sᴏʀʀʏ Sɪʀ, Yᴏᴜ ᴀʀᴇ Bᴀɴɴᴇᴅ ᴛᴏ ᴜsᴇ ᴍᴇ.__\n\n**[Cᴏɴᴛᴀᴄᴛ Dᴇᴠᴇʟᴏᴘᴇʀ](tg://user?id={}) Tʜᴇʏ Wɪʟʟ Hᴇʟᴘ Yᴏᴜ**"
+BAN_TEXT = "__Sorry Sir, You are Banned to use me.__\n\n**[Contact Developer](tg://user?id={}) They Will Help You**"
 
 START_BUTTONS = InlineKeyboardMarkup(
     [[
@@ -100,11 +100,12 @@ def make_links(db_id, name: str, size, mime: str):
     link, title, size = Telegram.UPDATES_CHANNEL, html.escape(clean_filename(name)), size_label(size)
     if "video" in mime:
         text = STREAM_TEXT.format(size=size, link=link, title=title, dl=dl, page=page)
-        rows = [[InlineKeyboardButton("sᴛʀᴇᴀᴍ", url=page), InlineKeyboardButton("ᴅᴏᴡɴʟᴏᴀᴅ", url=dl)]]
+        rows = [[InlineKeyboardButton("Stream", url=page), InlineKeyboardButton("Download", url=dl)]]
     else:
         text = STREAM_TEXT_X.format(size=size, link=link, title=title, dl=dl)
-        rows = [[InlineKeyboardButton("ᴅᴏᴡɴʟᴏᴀᴅ", url=dl)]]
-    rows.append([InlineKeyboardButton("📄 ᴍᴇᴅɪᴀɪɴғᴏ ʀᴇᴘᴏʀᴛ", url=info)])
+        rows = [[InlineKeyboardButton("Download", url=dl)]]
+    # 📮 = quick media summary as a pop-up alert (answered by quick_summary below), then the full report page
+    rows.append([InlineKeyboardButton("📮", callback_data=f"qs:{db_id}"), InlineKeyboardButton("📄 MediaInfo Report", url=info)])
     return InlineKeyboardMarkup(rows), text
 
 
@@ -271,6 +272,23 @@ def _arg_id(message):
         return int(message.command[1])
     except (IndexError, ValueError):
         return None
+
+
+@FileStream.on_callback_query(filters.regex(r"^qs:"))
+async def quick_summary(bot, query):
+    """📮 button: show the Quick Media Summary as a pop-up alert."""
+    from server import get_summary, summary_alert  # imported late: server.py imports this module
+    uid = query.from_user.id
+    if uid in db.banned and uid != Telegram.OWNER_ID:
+        return await query.answer("You are banned from using this bot.", show_alert=True)
+    try:
+        # get_summary keeps working in the background if we give up waiting, so a second tap is instant
+        summary = await asyncio.wait_for(get_summary(query.data[3:]), 12)
+    except asyncio.TimeoutError:
+        return await query.answer("⏳ Still reading this file. Tap 📮 again in a few seconds.", show_alert=True)
+    except Exception:
+        return await query.answer("Couldn't read this file right now. Try again in a moment.", show_alert=True)
+    await query.answer(summary_alert(summary), show_alert=True)
 
 
 @FileStream.on_message(filters.command("status") & owner)
